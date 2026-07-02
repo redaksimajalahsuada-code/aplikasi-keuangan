@@ -1,0 +1,912 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sistem BKU Madrasah Terintegrasi BOS</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- SheetJS (XLSX) untuk Export Excel Real -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <!-- Font Awesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&display=swap');
+        body {
+            font-family: 'Plus Jakarta Sans', sans-serif;
+        }
+    </style>
+</head>
+<body class="bg-slate-50 min-h-screen text-slate-800">
+
+    <!-- Toast Notification (Custom replacement for alert) -->
+    <div id="toast" class="fixed top-5 right-5 z-[100] transform translate-y-[-150%] transition-transform duration-300 ease-out bg-slate-950 text-white px-5 py-3 rounded-xl shadow-2xl flex items-center gap-3 border border-slate-800">
+        <span id="toast-icon" class="text-emerald-400 text-lg"><i class="fa-solid fa-circle-check"></i></span>
+        <p id="toast-message" class="text-sm font-semibold"></p>
+    </div>
+
+    <!-- Custom Modal Dialog (Replacement for browser confirm) -->
+    <div id="confirm-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[90] hidden flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-100 transform scale-95 transition-all duration-300">
+            <div class="w-12 h-12 rounded-full bg-rose-50 text-rose-600 flex items-center justify-center text-xl mb-4">
+                <i class="fa-solid fa-triangle-exclamation"></i>
+            </div>
+            <h3 id="modal-title" class="text-lg font-bold text-slate-900 mb-2">Konfirmasi Tindakan</h3>
+            <p id="modal-desc" class="text-sm text-slate-600 mb-6">Apakah Anda yakin ingin melanjutkan tindakan ini? Tindakan ini tidak dapat dibatalkan.</p>
+            <div class="flex justify-end gap-3">
+                <button id="modal-cancel-btn" class="px-4 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-100 rounded-xl transition-all">Batal</button>
+                <button id="modal-confirm-btn" class="px-5 py-2 text-sm font-bold text-white bg-rose-600 hover:bg-rose-500 rounded-xl shadow-lg shadow-rose-600/20 transition-all">Ya, Lanjutkan</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Header / Navbar -->
+    <header class="bg-emerald-800 text-white shadow-lg sticky top-0 z-50">
+        <div class="max-w-7xl mx-auto px-4 py-4 flex flex-col md:flex-row justify-between items-center gap-4">
+            <div class="flex items-center gap-3">
+                <div class="bg-white p-2 rounded-xl text-emerald-800 shadow-inner">
+                    <i class="fa-solid fa-file-invoice-dollar text-3xl"></i>
+                </div>
+                <div>
+                    <h1 class="text-xl font-extrabold tracking-tight">Buku Kas Umum (BKU) Madrasah</h1>
+                    <p class="text-xs text-emerald-100 flex items-center gap-1.5">
+                        <span class="inline-block w-2 h-2 rounded-full bg-yellow-400 animate-pulse"></span>
+                        Terintegrasi Otomatis dengan Buku Pembantu Kas BOS (Format K-2)
+                    </p>
+                </div>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+                <!-- Excel Download -->
+                <button onclick="exportToExcel()" class="bg-yellow-500 hover:bg-yellow-400 text-slate-900 font-bold px-5 py-2.5 rounded-xl shadow-md transition-all flex items-center gap-2 transform hover:scale-105">
+                    <i class="fa-solid fa-file-excel text-lg"></i>
+                    Unduh File Excel (.xlsx)
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="max-w-7xl mx-auto px-4 py-8 space-y-8">
+        
+        <!-- SINKRONISASI CLOUD COLLABORATION WIDGET -->
+        <!-- STREAMING_CHUNK: Setting up the cloud coordination bar and invite action buttons... -->
+        <div class="bg-white rounded-2xl p-6 shadow-sm border border-emerald-100 flex flex-col md:flex-row justify-between items-start md:items-center gap-6">
+            <div class="space-y-1">
+                <div class="flex items-center gap-2">
+                    <span id="cloud-status-indicator" class="w-3 h-3 rounded-full bg-amber-500 animate-ping"></span>
+                    <h4 id="cloud-status-title" class="font-bold text-slate-900 flex items-center gap-1.5">
+                        <i class="fa-solid fa-cloud"></i>
+                        Menghubungkan ke Cloud...
+                    </h4>
+                </div>
+                <p class="text-xs text-slate-500">Gunakan Kode Sinkronisasi yang sama di komputer kedua agar data terupdate seketika tanpa refresh.</p>
+            </div>
+            
+            <div class="flex flex-wrap items-center gap-3 w-full md:w-auto">
+                <div class="flex items-center bg-slate-100 rounded-xl px-3 py-1.5 border border-slate-200 w-full sm:w-auto justify-between gap-4">
+                    <span class="text-xs font-bold text-slate-500 uppercase">KODE KAS:</span>
+                    <input type="text" id="sync-room-id" value="" placeholder="Membuat Kode..." class="bg-transparent font-extrabold text-sm text-emerald-800 focus:outline-none w-28 text-right" onchange="joinRoom(this.value)">
+                </div>
+                <button onclick="copyShareLink()" class="bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-sm font-bold px-4 py-2.5 rounded-xl border border-emerald-200 transition-all flex items-center justify-center gap-2 w-full sm:w-auto">
+                    <i class="fa-solid fa-share-nodes"></i>
+                    Salin Link Kolaborasi
+                </button>
+                <button onclick="generateNewRoom()" class="text-xs text-slate-500 hover:text-slate-800 font-semibold flex items-center gap-1 transition-all">
+                    <i class="fa-solid fa-arrows-rotate"></i> Kode Baru
+                </button>
+            </div>
+        </div>
+
+        <!-- Informasi & Panduan Ringkas -->
+        <div class="bg-emerald-50 border-l-4 border-emerald-600 p-4 rounded-r-xl shadow-sm">
+            <div class="flex gap-3">
+                <i class="fa-solid fa-circle-info text-emerald-600 text-xl mt-0.5"></i>
+                <div>
+                    <h3 class="font-bold text-emerald-950">Konsep Integrasi BKU & Buku Kas BOS:</h3>
+                    <p class="text-sm text-emerald-800 mt-1">
+                        Sistem ini menggunakan metode <strong>Single-Entry</strong>. Anda cukup mencatat seluruh aktivitas kas madrasah di <strong>Sheet 1: Buku Kas Umum (BKU)</strong>. Jika transaksi tersebut bersumber dari <strong>"BOS"</strong>, maka sistem akan secara otomatis meloloskan dan menyusun transaksi tersebut ke dalam <strong>Sheet 2: Buku Kas BOS</strong> lengkap dengan formula saldo berjalan.
+                    </p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Pengaturan Identitas Madrasah -->
+        <div class="bg-white rounded-2xl p-6 shadow-sm border border-slate-150">
+            <h3 class="font-bold text-slate-900 mb-4 flex items-center gap-2">
+                <i class="fa-solid fa-school text-emerald-600"></i>
+                Identitas Madrasah & Kunci Laporan
+            </h3>
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-500 mb-1">Nama Madrasah</label>
+                    <input type="text" id="cfg-nama" value="MIS Miftahul Ulum" oninput="updateHeaderText(); handleLocalOrCloudInput();" class="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-500 mb-1">Nomor Statistik Madrasah (NSM)</label>
+                    <input type="text" id="cfg-nsm" value="111232000001" oninput="updateHeaderText(); handleLocalOrCloudInput();" class="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-500 mb-1">Kecamatan / Kabupaten</label>
+                    <input type="text" id="cfg-lokasi" value="Kec. Gondang, Kab. Bojonegoro" oninput="handleLocalOrCloudInput();" class="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-500 mb-1">Periode Laporan</label>
+                    <input type="text" id="cfg-periode" value="Triwulan I - Tahun Anggaran 2026" oninput="handleLocalOrCloudInput();" class="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                </div>
+            </div>
+        </div>
+
+        <!-- Dashboard Ringkasan -->
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+            <!-- Saldo Buku Kas Umum -->
+            <div class="bg-white rounded-2xl p-6 shadow-sm border border-slate-100 flex items-center justify-between">
+                <div>
+                    <p class="text-xs font-semibold text-slate-500 uppercase tracking-wider">Saldo Buku Kas Umum (Semua Dana)</p>
+                    <h3 id="txt-saldo-umum" class="text-2xl font-bold text-slate-900 mt-1">Rp 0</h3>
+                </div>
+                <div class="bg-emerald-50 p-4 rounded-xl text-emerald-600">
+                    <i class="fa-solid fa-vault text-2xl"></i>
+                </div>
+            </div>
+            <!-- Total Penerimaan BOS -->
+            <div class="bg-white rounded-2xl p-6 shadow-sm border border-slate-100 flex items-center justify-between">
+                <div>
+                    <p class="text-xs font-semibold text-slate-500 uppercase tracking-wider">Total Penerimaan Dana BOS</p>
+                    <h3 id="txt-penerimaan-bos" class="text-2xl font-bold text-teal-600 mt-1">Rp 0</h3>
+                </div>
+                <div class="bg-teal-50 p-4 rounded-xl text-teal-600">
+                    <i class="fa-solid fa-arrow-down-to-bracket text-2xl"></i>
+                </div>
+            </div>
+            <!-- Sisa Saldo BOS -->
+            <div class="bg-white rounded-2xl p-6 shadow-sm border border-slate-100 flex items-center justify-between">
+                <div>
+                    <p class="text-xs font-semibold text-slate-500 uppercase tracking-wider">Sisa Saldo Buku Kas BOS</p>
+                    <h3 id="txt-saldo-bos" class="text-2xl font-bold text-sky-700 mt-1">Rp 0</h3>
+                </div>
+                <div class="bg-sky-50 p-4 rounded-xl text-sky-650">
+                    <i class="fa-solid fa-scale-balanced text-2xl"></i>
+                </div>
+            </div>
+        </div>
+
+        <!-- Navigasi Sheet (Tabs) -->
+        <div class="flex border-b border-slate-200">
+            <button id="btn-tab-1" onclick="switchTab(1)" class="px-6 py-3 font-semibold text-sm border-b-2 border-emerald-600 text-emerald-700 flex items-center gap-2 transition-all">
+                <i class="fa-solid fa-book-open"></i>
+                Sheet 1: Buku Kas Umum (BKU) Madrasah
+            </button>
+            <button id="btn-tab-2" onclick="switchTab(2)" class="px-6 py-3 font-semibold text-sm border-b-2 border-transparent text-slate-500 hover:text-slate-800 flex items-center gap-2 transition-all">
+                <i class="fa-solid fa-filter text-teal-650"></i>
+                Sheet 2: Buku Kas Pembantu BOS
+            </button>
+        </div>
+
+        <!-- AREA SHEET 1 -->
+        <!-- STREAMING_CHUNK: Drafting transactional input elements and listing layout table... -->
+        <div id="panel-sheet-1" class="space-y-6">
+            <!-- Form Input Transaksi Baru -->
+            <div class="bg-white rounded-2xl p-6 shadow-sm border border-slate-100">
+                <h3 class="font-bold text-lg text-slate-900 mb-4 flex items-center gap-2">
+                    <i class="fa-solid fa-plus-circle text-emerald-600"></i>
+                    Input Transaksi Buku Kas Umum (BKU)
+                </h3>
+                <form id="form-transaksi" onsubmit="addTransaction(event)" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 lg:grid-cols-8 gap-4 items-end">
+                    <!-- Tanggal -->
+                    <div class="lg:col-span-1">
+                        <label class="block text-xs font-semibold text-slate-600 mb-1">Tanggal</label>
+                        <input type="date" id="inp-tanggal" required class="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                    </div>
+                    <!-- No Bukti -->
+                    <div class="lg:col-span-1">
+                        <label class="block text-xs font-semibold text-slate-600 mb-1">No. Bukti</label>
+                        <input type="text" id="inp-bukti" placeholder="001/BOS/..." required class="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                    </div>
+                    <!-- Uraian -->
+                    <div class="lg:col-span-2">
+                        <label class="block text-xs font-semibold text-slate-600 mb-1">Uraian Transaksi</label>
+                        <input type="text" id="inp-uraian" placeholder="Gaji Guru GTT / Pembelian Spidol..." required class="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                    </div>
+                    <!-- Sumber Dana -->
+                    <div class="lg:col-span-1">
+                        <label class="block text-xs font-semibold text-slate-600 mb-1">Sumber Dana</label>
+                        <select id="inp-sumber" class="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500 font-semibold text-slate-700">
+                            <option value="BOS">BOS</option>
+                            <option value="Komite">Komite</option>
+                            <option value="Yayasan">Yayasan</option>
+                            <option value="Lainnya">Lainnya</option>
+                        </select>
+                    </div>
+                    <!-- Jenis -->
+                    <div class="lg:col-span-1" onchange="toggleDebetKredit()">
+                        <label class="block text-xs font-semibold text-slate-600 mb-1">Jenis</label>
+                        <select id="inp-jenis" class="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                            <option value="Penerimaan">Penerimaan (Debet)</option>
+                            <option value="Pengeluaran" selected>Pengeluaran (Kredit)</option>
+                        </select>
+                    </div>
+                    <!-- Nilai (Debet/Kredit) -->
+                    <div class="lg:col-span-1">
+                        <label id="lbl-nominal" class="block text-xs font-semibold text-slate-600 mb-1">Pengeluaran / Uang Keluar (Rp)</label>
+                        <input type="number" id="inp-nominal" placeholder="Nilai Rupiah" required class="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                    </div>
+                    <!-- Kode RKAM -->
+                    <div class="lg:col-span-1 flex gap-2">
+                        <div class="w-full">
+                            <label class="block text-xs font-semibold text-slate-600 mb-1">Kode RKAM</label>
+                            <input type="text" id="inp-rkam" placeholder="03.02" class="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                        </div>
+                        <button type="submit" class="bg-emerald-700 hover:bg-emerald-600 text-white font-bold px-3 py-2.5 rounded-lg shadow-sm transition-all self-end flex items-center justify-center">
+                            <i class="fa-solid fa-plus text-lg"></i>
+                        </button>
+                    </div>
+                </form>
+            </div>
+
+            <!-- Tabel Sheet 1 -->
+            <div class="bg-white rounded-2xl shadow-sm border border-slate-100 overflow-hidden">
+                <div class="px-6 py-4 bg-slate-50 border-b border-slate-100 flex flex-col sm:flex-row justify-between items-center gap-2">
+                    <div>
+                        <h3 class="font-bold text-slate-900" id="bku-header-title">Buku Kas Umum - MIS Miftahul Ulum</h3>
+                        <p class="text-xs text-slate-500">Mencatat seluruh pemasukan & pengeluaran Madrasah secara komprehensif</p>
+                    </div>
+                    <button onclick="confirmResetData()" class="text-xs text-red-600 hover:text-red-500 font-semibold flex items-center gap-1.5 transition-all">
+                        <i class="fa-solid fa-rotate-left"></i> Reset ke Data Contoh
+                    </button>
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left text-sm border-collapse">
+                        <thead>
+                            <tr class="bg-slate-100/50 text-slate-600 font-bold uppercase text-[11px] border-b border-slate-100">
+                                <th class="p-4 w-12 text-center">NO</th>
+                                <th class="p-4">TANGGAL</th>
+                                <th class="p-4">KODE RKAM</th>
+                                <th class="p-4">NO. BUKTI</th>
+                                <th class="p-4 w-1/4">URAIAN TRANSAKSI</th>
+                                <th class="p-4">SUMBER DANA</th>
+                                <th class="p-4 text-emerald-700">PENERIMAAN (DEBET)</th>
+                                <th class="p-4 text-red-700">PENGELUARAN (KREDIT)</th>
+                                <th class="p-4">SALDO BKU</th>
+                                <th class="p-4 text-center w-16">AKSI</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tbl-bku-body" class="divide-y divide-slate-150">
+                            <!-- Diisi Otomatis oleh JavaScript -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <!-- AREA SHEET 2 (BOS ONLY) -->
+        <div id="panel-sheet-2" class="space-y-6 hidden">
+            <!-- Penjelasan Sheet 2 -->
+            <div class="bg-gradient-to-r from-teal-50 to-cyan-50 p-5 rounded-2xl border border-teal-100 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+                <div>
+                    <h3 class="font-bold text-teal-950 text-lg flex items-center gap-2">
+                        <i class="fa-solid fa-calculator text-teal-600"></i>
+                        Penyaringan Otomatis Buku Kas BOS (Format K-2)
+                    </h3>
+                    <p class="text-xs text-teal-850 mt-1">Sheet ini adalah duplikasi terfilter dari Buku Kas Umum. Seluruh transaksi dengan Sumber Dana <span class="bg-teal-600 text-white px-2 py-0.5 rounded-full text-[10px] font-bold">BOS</span> akan ditarik dan disortir ke dalam format ini secara otomatis lengkap dengan perhitungan saldo berjalan tersendiri.</p>
+                </div>
+            </div>
+
+            <!-- Tabel Sheet 2 -->
+            <div class="bg-white rounded-2xl shadow-sm border border-slate-100 overflow-hidden">
+                <div class="px-6 py-4 bg-slate-50 border-b border-slate-100">
+                    <h3 class="font-bold text-slate-900" id="bos-header-title">Buku Pembantu Kas BOS - MIS Miftahul Ulum</h3>
+                    <p class="text-xs text-slate-500">Laporan pertanggungjawaban khusus Dana BOS yang terhubung secara dinamis</p>
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left text-sm border-collapse">
+                        <thead>
+                            <tr class="bg-slate-100/50 text-slate-600 font-bold uppercase text-[11px] border-b border-slate-100">
+                                <th class="p-4 w-12 text-center">NO</th>
+                                <th class="p-4">TANGGAL</th>
+                                <th class="p-4">KODE RKAM</th>
+                                <th class="p-4">NO. BUKTI</th>
+                                <th class="p-4 w-1/3">URAIAN TRANSAKSI</th>
+                                <th class="p-4">SUMBER DANA</th>
+                                <th class="p-4 text-teal-700">PENERIMAAN (DEBET)</th>
+                                <th class="p-4 text-red-700">PENGELUARAN (KREDIT)</th>
+                                <th class="p-4">SALDO KAS BOS</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tbl-bos-body" class="divide-y divide-slate-150">
+                            <!-- Diisi Otomatis oleh JavaScript -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+    </main>
+
+    <!-- Footer -->
+    <footer class="bg-slate-900 text-slate-400 py-8 border-t border-slate-800 mt-16 text-center text-xs">
+        <div class="max-w-7xl mx-auto px-4 space-y-2">
+            <p class="font-semibold text-slate-300">Sistem Buku Kas Umum (BKU) Madrasah v2.6 - Integrasi & Sinkronisasi Cloud</p>
+            <p>Sesuai dengan Aturan Pelaporan Pertanggungjawaban BOS Kemenag RI</p>
+        </div>
+    </footer>
+
+    <!-- Firebase SDK Modules & Custom Application Logic -->
+    <!-- STREAMING_CHUNK: Integrating real-time cloud modules ... -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, getDoc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // Global Variables
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'madrasah-bku-collab-sync';
+        const firebaseConfig = JSON.parse(__firebase_config);
+        
+        // Initializing Firebase Services
+        const app = initializeApp(firebaseConfig);
+        const db = getFirestore(app);
+        const auth = getAuth(app);
+
+        // State Variables
+        let transaksi = [];
+        let currentRoom = '';
+        let isWritingToFirebase = false;
+
+        // Default local fallback data
+        const defaultData = [
+            { tanggal: "2026-03-01", bukti: "001/bos/2026", uraian: "BOS Tahap 1", sumber: "BOS", jenis: "Penerimaan", debet: 25000000, kredit: 0, rkam: "02.02" },
+            { tanggal: "2026-03-05", bukti: "002/bos/2026", uraian: "Gaji Guru Bulan Juni", sumber: "BOS", jenis: "Pengeluaran", debet: 0, kredit: 21000000, rkam: "-" }
+        ];
+
+        // -----------------------------------------------------------------
+        // Custom Confirmation Modals System (Clean replacement for confirm)
+        // -----------------------------------------------------------------
+        let confirmActionCallback = null;
+        function showConfirmModal(title, description, onConfirm) {
+            const modal = document.getElementById('confirm-modal');
+            document.getElementById('modal-title').innerText = title;
+            document.getElementById('modal-desc').innerText = description;
+            confirmActionCallback = onConfirm;
+            
+            modal.classList.remove('hidden');
+        }
+
+        function hideConfirmModal() {
+            document.getElementById('confirm-modal').classList.add('hidden');
+            confirmActionCallback = null;
+        }
+
+        document.getElementById('modal-cancel-btn').addEventListener('click', hideConfirmModal);
+        document.getElementById('modal-confirm-btn').addEventListener('click', () => {
+            if (confirmActionCallback) {
+                confirmActionCallback();
+            }
+            hideConfirmModal();
+        });
+
+        // Toast notifications
+        function showNotification(message, type = 'success') {
+            const toast = document.getElementById('toast');
+            const icon = document.getElementById('toast-icon');
+            const msg = document.getElementById('toast-message');
+
+            msg.innerText = message;
+            if (type === 'success') {
+                icon.innerHTML = '<i class="fa-solid fa-circle-check text-emerald-400"></i>';
+                toast.className = toast.className.replace('border-rose-800', 'border-slate-800');
+            } else {
+                icon.innerHTML = '<i class="fa-solid fa-triangle-exclamation text-rose-500"></i>';
+                toast.className = toast.className.replace('border-slate-800', 'border-rose-800');
+            }
+
+            toast.classList.remove('translate-y-[-150%]');
+            toast.classList.add('translate-y-0');
+
+            setTimeout(() => {
+                toast.classList.remove('translate-y-0');
+                toast.classList.add('translate-y-[-150%]');
+            }, 3000);
+        }
+
+        // -----------------------------------------------------------------
+        // Cloud Sync Real-time Collaboration Engine
+        // -----------------------------------------------------------------
+        // STREAMING_CHUNK: Setting up connections on window load ... -->
+        window.onload = async function() {
+            // Put today's date as default in the form
+            document.getElementById('inp-tanggal').value = new Date().toISOString().substring(0, 10);
+            
+            // Step 1: Auth
+            try {
+                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                    await signInWithCustomToken(auth, __initial_auth_token);
+                } else {
+                    await signInAnonymously(auth);
+                }
+                
+                // Step 2: Set or generate room ID
+                const urlParams = new URLSearchParams(window.location.search);
+                const roomFromUrl = urlParams.get('room');
+                
+                if (roomFromUrl) {
+                    joinRoom(roomFromUrl);
+                } else {
+                    // Try to restore previous session room, otherwise generate new one
+                    const lastRoom = localStorage.getItem('madrasah_bku_last_room');
+                    if (lastRoom) {
+                        joinRoom(lastRoom);
+                    } else {
+                        generateNewRoom();
+                    }
+                }
+            } catch (e) {
+                console.error("Authentication or Firestore setup error", e);
+                showNotification("Koneksi gagal. Bekerja dalam mode offline lokal.", "error");
+                loadOfflineLocalFallback();
+            }
+        };
+
+        // Load offline fallback data
+        function loadOfflineLocalFallback() {
+            document.getElementById('cloud-status-title').innerHTML = `<i class="fa-solid fa-triangle-exclamation text-amber-500"></i> Mode Offline / Lokal`;
+            document.getElementById('cloud-status-indicator').className = "w-3 h-3 rounded-full bg-red-500";
+            
+            const localState = localStorage.getItem('madrasah_bku_v2_6_local');
+            if (localState) {
+                try {
+                    const parsed = JSON.parse(localState);
+                    document.getElementById('cfg-nama').value = parsed.namaMadrasah || 'MIS Miftahul Ulum';
+                    document.getElementById('cfg-nsm').value = parsed.nsm || '111232000001';
+                    document.getElementById('cfg-lokasi').value = parsed.lokasi || 'Kec. Gondang, Kab. Bojonegoro';
+                    document.getElementById('cfg-periode').value = parsed.periode || 'Triwulan I - Tahun Anggaran 2026';
+                    transaksi = parsed.transaksi || [];
+                } catch (e) {
+                    transaksi = [...defaultData];
+                }
+            } else {
+                transaksi = [...defaultData];
+            }
+            updateHeaderText();
+            renderTables();
+        }
+
+        // Generate a random ID (MADRASAH-XXXX)
+        window.generateNewRoom = function() {
+            const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+            let randomCode = 'MDR-';
+            for (let i = 0; i < 5; i++) {
+                randomCode += chars.charAt(Math.floor(Math.random() * chars.length));
+            }
+            joinRoom(randomCode);
+        };
+
+        // Join room and set live listener
+        let unsubscribeRoom = null;
+        window.joinRoom = async function(roomCode) {
+            if (!roomCode) return;
+            roomCode = roomCode.toUpperCase().trim();
+            currentRoom = roomCode;
+            document.getElementById('sync-room-id').value = roomCode;
+            localStorage.setItem('madrasah_bku_last_room', roomCode);
+
+            // Update URL query parameter without reloading
+            const newUrl = window.location.protocol + "//" + window.location.host + window.location.pathname + '?room=' + roomCode;
+            window.history.pushState({ path: newUrl }, '', newUrl);
+
+            if (unsubscribeRoom) {
+                unsubscribeRoom();
+            }
+
+            // Update status UI to connecting
+            document.getElementById('cloud-status-title').innerHTML = `<i class="fa-solid fa-spinner animate-spin"></i> Menyambungkan ke ${roomCode}...`;
+            document.getElementById('cloud-status-indicator').className = "w-3 h-3 rounded-full bg-amber-500 animate-ping";
+
+            if (!auth.currentUser) return;
+
+            // Target path strictly complying with RULE 1
+            const roomDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'bku_rooms', roomCode);
+
+            try {
+                // Fetch document once to initialize
+                const docSnap = await getDoc(roomDocRef);
+                if (!docSnap.exists()) {
+                    // Populate with default data first
+                    await setDoc(roomDocRef, {
+                        namaMadrasah: 'MIS Miftahul Ulum',
+                        nsm: '111232000001',
+                        lokasi: 'Kec. Gondang, Kab. Bojonegoro',
+                        periode: 'Triwulan I - Tahun Anggaran 2026',
+                        transaksi: defaultData
+                    });
+                }
+
+                // Listen in real-time
+                unsubscribeRoom = onSnapshot(roomDocRef, (snap) => {
+                    if (isWritingToFirebase) return; // Prevent overwriting during local inputs
+                    
+                    if (snap.exists()) {
+                        const data = snap.data();
+                        document.getElementById('cfg-nama').value = data.namaMadrasah || '';
+                        document.getElementById('cfg-nsm').value = data.nsm || '';
+                        document.getElementById('cfg-lokasi').value = data.lokasi || '';
+                        document.getElementById('cfg-periode').value = data.periode || '';
+                        transaksi = data.transaksi || [];
+                        
+                        updateHeaderText();
+                        renderTables();
+
+                        // Visual cue connection OK
+                        document.getElementById('cloud-status-title').innerHTML = `<i class="fa-solid fa-cloud-arrow-up text-emerald-500"></i> Terhubung Cloud (${roomCode})`;
+                        document.getElementById('cloud-status-indicator').className = "w-3 h-3 rounded-full bg-emerald-500";
+                    }
+                }, (error) => {
+                    console.error("Snapshot error:", error);
+                    showNotification("Gagal memuat sinkronisasi data cloud real-time.", "error");
+                });
+            } catch (err) {
+                console.error("Firestore read/write error", err);
+                loadOfflineLocalFallback();
+            }
+        };
+
+        // Write state changes to Cloud (or local storage if offline)
+        // STREAMING_CHUNK: Structuring transaction management and formulas ... -->
+        window.handleLocalOrCloudInput = async function() {
+            if (!currentRoom || !auth.currentUser) {
+                // Fallback local storage save
+                const appState = {
+                    namaMadrasah: document.getElementById('cfg-nama').value,
+                    nsm: document.getElementById('cfg-nsm').value,
+                    lokasi: document.getElementById('cfg-lokasi').value,
+                    periode: document.getElementById('cfg-periode').value,
+                    transaksi: transaksi
+                };
+                localStorage.setItem('madrasah_bku_v2_6_local', JSON.stringify(appState));
+                return;
+            }
+
+            isWritingToFirebase = true;
+            const roomDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'bku_rooms', currentRoom);
+            try {
+                await setDoc(roomDocRef, {
+                    namaMadrasah: document.getElementById('cfg-nama').value,
+                    nsm: document.getElementById('cfg-nsm').value,
+                    lokasi: document.getElementById('cfg-lokasi').value,
+                    periode: document.getElementById('cfg-periode').value,
+                    transaksi: transaksi
+                });
+            } catch (error) {
+                console.error("Error writing to Firestore:", error);
+                showNotification("Gagal menyinkronkan perubahan ke cloud.", "error");
+            } finally {
+                isWritingToFirebase = false;
+            }
+        };
+
+        // Copy Share Link Helper using iframe fallback copy mechanism
+        window.copyShareLink = function() {
+            const url = window.location.protocol + "//" + window.location.host + window.location.pathname + '?room=' + currentRoom;
+            
+            // Clipboard standard fallback due to browser security in iframe environments
+            const tempTextArea = document.createElement("textarea");
+            tempTextArea.value = url;
+            document.body.appendChild(tempTextArea);
+            tempTextArea.select();
+            try {
+                document.execCommand('copy');
+                showNotification("Link sinkronisasi disalin! Kirimkan ke komputer kedua.");
+            } catch (err) {
+                console.error("Copy failed", err);
+                showNotification("Gagal menyalin otomatis. Silakan salin URL browser Anda.", "error");
+            }
+            document.body.removeChild(tempTextArea);
+        };
+
+        // -----------------------------------------------------------------
+        // Core Madrasah BKU Logic
+        // -----------------------------------------------------------------
+        window.confirmResetData = function() {
+            showConfirmModal(
+                "Reset Semua Data?",
+                "Tindakan ini akan mengembalikan seluruh kas Anda kembali ke data simulasi contoh. Lanjutkan?",
+                function() {
+                    transaksi = [...defaultData];
+                    document.getElementById('cfg-nama').value = 'MIS Miftahul Ulum';
+                    document.getElementById('cfg-nsm').value = '111232000001';
+                    document.getElementById('cfg-lokasi').value = 'Kec. Gondang, Kab. Bojonegoro';
+                    document.getElementById('cfg-periode').value = 'Triwulan I - Tahun Anggaran 2026';
+                    
+                    handleLocalOrCloudInput();
+                    updateHeaderText();
+                    renderTables();
+                    showNotification("Sistem berhasil direset ke data contoh!");
+                }
+            );
+        };
+
+        window.updateHeaderText = function() {
+            const nama = document.getElementById('cfg-nama').value || 'MIS Miftahul Ulum';
+            document.getElementById('bku-header-title').innerText = `Buku Kas Umum - ${nama}`;
+            document.getElementById('bos-header-title').innerText = `Buku Pembantu Kas BOS - ${nama}`;
+        };
+
+        window.toggleDebetKredit = function() {
+            const jenis = document.getElementById('inp-jenis').value;
+            const lbl = document.getElementById('lbl-nominal');
+            if (jenis === 'Penerimaan') {
+                lbl.innerText = 'Penerimaan / Uang Masuk (Rp)';
+            } else {
+                lbl.innerText = 'Pengeluaran / Uang Keluar (Rp)';
+            }
+        };
+
+        window.addTransaction = function(e) {
+            e.preventDefault();
+            const tgl = document.getElementById('inp-tanggal').value;
+            const bukti = document.getElementById('inp-bukti').value;
+            const uraian = document.getElementById('inp-uraian').value;
+            const sumber = document.getElementById('inp-sumber').value;
+            const jenis = document.getElementById('inp-jenis').value;
+            const nominal = parseFloat(document.getElementById('inp-nominal').value);
+            const rkam = document.getElementById('inp-rkam').value || "-";
+
+            const newTx = {
+                tanggal: tgl,
+                bukti: bukti,
+                uraian: uraian,
+                sumber: sumber,
+                jenis: jenis,
+                debet: jenis === 'Penerimaan' ? nominal : 0,
+                kredit: jenis === 'Pengeluaran' ? nominal : 0,
+                rkam: rkam
+            };
+
+            transaksi.push(newTx);
+            transaksi.sort((a, b) => new Date(a.tanggal) - new Date(b.tanggal));
+            
+            handleLocalOrCloudInput();
+            renderTables();
+
+            // Clear some input forms to speed up batch entry
+            document.getElementById('inp-bukti').value = '';
+            document.getElementById('inp-uraian').value = '';
+            document.getElementById('inp-nominal').value = '';
+            document.getElementById('inp-rkam').value = '';
+            toggleDebetKredit();
+            showNotification("Transaksi berhasil disimpan!");
+        };
+
+        window.deleteTransaction = function(index) {
+            showConfirmModal(
+                "Hapus Transaksi?",
+                `Apakah Anda yakin ingin menghapus baris transaksi "${transaksi[index].uraian}" ini?`,
+                function() {
+                    transaksi.splice(index, 1);
+                    handleLocalOrCloudInput();
+                    renderTables();
+                    showNotification("Transaksi berhasil dihapus.");
+                }
+            );
+        };
+
+        function formatRupiah(num) {
+            return "Rp " + num.toLocaleString('id-ID');
+        }
+
+        window.renderTables = function() {
+            let runningSaldoUmum = 0;
+            let runningSaldoBOS = 0;
+            let totalPenerimaanBOS = 0;
+            let totalPengeluaranBOS = 0;
+
+            const tbodyBKU = document.getElementById('tbl-bku-body');
+            const tbodyBOS = document.getElementById('tbl-bos-body');
+            
+            tbodyBKU.innerHTML = '';
+            tbodyBOS.innerHTML = '';
+
+            let counterBOS = 1;
+
+            transaksi.forEach((tx, idx) => {
+                runningSaldoUmum += (tx.debet - tx.kredit);
+                
+                // Format Month
+                const dateObj = new Date(tx.tanggal);
+                const tglFormatted = isNaN(dateObj.getTime()) ? tx.tanggal : dateObj.toLocaleDateString('id-ID', {day: 'numeric', month: 'short', year: 'numeric'});
+
+                // 1. Render Tabel Utama (BKU Madrasah)
+                const tr = document.createElement('tr');
+                tr.className = "hover:bg-slate-50 transition-colors";
+                tr.innerHTML = `
+                    <td class="p-4 text-center text-slate-500 font-medium text-xs">${idx + 1}</td>
+                    <td class="p-4 font-medium whitespace-nowrap">${tglFormatted}</td>
+                    <td class="p-4 font-mono text-xs font-bold text-indigo-700">${tx.rkam}</td>
+                    <td class="p-4 text-slate-600 font-medium">${tx.bukti}</td>
+                    <td class="p-4 font-semibold text-slate-900">${tx.uraian}</td>
+                    <td class="p-4">
+                        <span class="px-2.5 py-1 text-[10px] font-extrabold rounded-full ${
+                            tx.sumber === 'BOS' ? 'bg-emerald-100 text-emerald-800 border border-emerald-200' : 
+                            tx.sumber === 'Komite' ? 'bg-blue-100 text-blue-800 border border-blue-200' : 'bg-slate-100 text-slate-800'
+                        }">${tx.sumber}</span>
+                    </td>
+                    <td class="p-4 font-bold text-emerald-700">${tx.debet > 0 ? formatRupiah(tx.debet) : '-'}</td>
+                    <td class="p-4 font-bold text-rose-700">${tx.kredit > 0 ? formatRupiah(tx.kredit) : '-'}</td>
+                    <td class="p-4 font-extrabold text-slate-800">${formatRupiah(runningSaldoUmum)}</td>
+                    <td class="p-4 text-center">
+                        <button onclick="deleteTransaction(${idx})" class="text-rose-500 hover:text-rose-700 transition-colors p-1.5 rounded-lg hover:bg-rose-50">
+                            <i class="fa-solid fa-trash-can"></i>
+                        </button>
+                    </td>
+                `;
+                tbodyBKU.appendChild(tr);
+
+                // 2. Render Tabel Buku Kas BOS (Only if Source is BOS)
+                if (tx.sumber === 'BOS') {
+                    runningSaldoBOS += (tx.debet - tx.kredit);
+                    totalPenerimaanBOS += tx.debet;
+                    totalPengeluaranBOS += tx.kredit;
+
+                    const trBos = document.createElement('tr');
+                    trBos.className = "hover:bg-teal-50/50 transition-colors";
+                    trBos.innerHTML = `
+                        <td class="p-4 text-center text-slate-500 font-medium text-xs">${counterBOS++}</td>
+                        <td class="p-4 font-medium whitespace-nowrap">${tglFormatted}</td>
+                        <td class="p-4 font-mono text-xs font-bold text-indigo-700">${tx.rkam}</td>
+                        <td class="p-4 text-slate-600 font-medium">${tx.bukti}</td>
+                        <td class="p-4 font-semibold text-teal-950">${tx.uraian}</td>
+                        <td class="p-4">
+                            <span class="px-2.5 py-1 text-[10px] font-extrabold rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200">BOS</span>
+                        </td>
+                        <td class="p-4 font-bold text-teal-700">${tx.debet > 0 ? formatRupiah(tx.debet) : '-'}</td>
+                        <td class="p-4 font-bold text-rose-700">${tx.kredit > 0 ? formatRupiah(tx.kredit) : '-'}</td>
+                        <td class="p-4 font-extrabold text-teal-900">${formatRupiah(runningSaldoBOS)}</td>
+                    `;
+                    tbodyBOS.appendChild(trBos);
+                }
+            });
+
+            // Update Widgets
+            document.getElementById('txt-saldo-umum').innerText = formatRupiah(runningSaldoUmum);
+            document.getElementById('txt-penerimaan-bos').innerText = formatRupiah(totalPenerimaanBOS);
+            document.getElementById('txt-saldo-bos').innerText = formatRupiah(runningSaldoBOS);
+        }
+
+        window.switchTab = function(num) {
+            const btn1 = document.getElementById('btn-tab-1');
+            const btn2 = document.getElementById('btn-tab-2');
+            const panel1 = document.getElementById('panel-sheet-1');
+            const panel2 = document.getElementById('panel-sheet-2');
+
+            if (num === 1) {
+                btn1.className = "px-6 py-3 font-semibold text-sm border-b-2 border-emerald-600 text-emerald-700 flex items-center gap-2 transition-all";
+                btn2.className = "px-6 py-3 font-semibold text-sm border-b-2 border-transparent text-slate-500 hover:text-slate-800 flex items-center gap-2 transition-all";
+                panel1.classList.remove('hidden');
+                panel2.classList.add('hidden');
+            } else {
+                btn2.className = "px-6 py-3 font-semibold text-sm border-b-2 border-emerald-600 text-emerald-700 flex items-center gap-2 transition-all";
+                btn1.className = "px-6 py-3 font-semibold text-sm border-b-2 border-transparent text-slate-500 hover:text-slate-800 flex items-center gap-2 transition-all";
+                panel2.classList.remove('hidden');
+                panel1.classList.add('hidden');
+            }
+        };
+
+        // -----------------------------------------------------------------
+        // Excel Downloader Module with Real Native Formulas
+        // -----------------------------------------------------------------
+        // STREAMING_CHUNK: Processing XLSX output files ... -->
+        window.exportToExcel = function() {
+            const madrasahNama = document.getElementById('cfg-nama').value || 'MIS Miftahul Ulum';
+            const nsm = document.getElementById('cfg-nsm').value || '111232000001';
+            const lokasi = document.getElementById('cfg-lokasi').value || 'Kec. Gondang, Kab. Bojonegoro';
+            const periode = document.getElementById('cfg-periode').value || 'Triwulan I - Tahun 2026';
+
+            // Create Workspace Book
+            const wb = XLSX.utils.book_new();
+
+            // 1. DATA SHEET 1 (BKU_Madrasah)
+            const ws1Data = [
+                ["BUKU KAS UMUM (BKU) MADRASAH"],
+                [`Nama Madrasah : ${madrasahNama}`, "", "", "", `Kabupaten : ${lokasi}`],
+                [`NSM : ${nsm}`, "", "", "", `Periode   : ${periode}`],
+                [],
+                ["No", "Tanggal", "Kode RKAM", "No. Bukti", "Uraian Transaksi", "Sumber Dana", "Jenis", "Penerimaan (Debet)", "Pengeluaran (Kredit)", "Saldo Kas Umum"]
+            ];
+
+            transaksi.forEach((tx, idx) => {
+                const rowNum = idx + 6;
+                const formulaSaldo = idx === 0 
+                    ? `=H${rowNum}-I${rowNum}` 
+                    : `=J${rowNum-1}+H${rowNum}-I${rowNum}`;
+
+                ws1Data.push([
+                    idx + 1,
+                    tx.tanggal,
+                    tx.rkam,
+                    tx.bukti,
+                    tx.uraian,
+                    tx.sumber,
+                    tx.jenis,
+                    tx.debet > 0 ? tx.debet : 0,
+                    tx.kredit > 0 ? tx.kredit : 0,
+                    { f: formulaSaldo }
+                ]);
+            });
+
+            const ws1 = XLSX.utils.aoa_to_sheet(ws1Data);
+            ws1['!cols'] = [
+                { wch: 6 },  // No
+                { wch: 14 }, // Tanggal
+                { wch: 12 }, // Kode RKAM
+                { wch: 18 }, // No. Bukti
+                { wch: 35 }, // Uraian Transaksi
+                { wch: 14 }, // Sumber Dana
+                { wch: 14 }, // Jenis
+                { wch: 18 }, // Penerimaan
+                { wch: 18 }, // Pengeluaran
+                { wch: 22 }  // Saldo BKU
+            ];
+
+            // 2. DATA SHEET 2 (Buku_Kas_BOS)
+            const ws2Data = [
+                ["BUKU PEMBANTU KAS DANA BOS (FORMAT K-2)"],
+                [`Nama Madrasah : ${madrasahNama}`, "", "", "", `Kabupaten : ${lokasi}`],
+                [`NSM : ${nsm}`, "", "", "", `Periode   : ${periode}`],
+                [],
+                ["Rekap Keuangan BOS (Otomatis Melalui Rumus Excel):"],
+                ["Total Penerimaan BOS (Debet)", { f: `=SUMIFS(BKU_Madrasah!H:H, BKU_Madrasah!F:F, "BOS")` }],
+                ["Total Pengeluaran BOS (Kredit)", { f: `=SUMIFS(BKU_Madrasah!I:I, BKU_Madrasah!F:F, "BOS")` }],
+                ["Sisa Kas BOS Saat Ini", { f: `=B6-B7` }],
+                [],
+                ["No", "Tanggal", "Kode RKAM", "No. Bukti", "Uraian Transaksi", "Sumber Dana", "Jenis", "Penerimaan (Debet)", "Pengeluaran (Kredit)", "Saldo Kas BOS"]
+            ];
+
+            let counterBOSExcel = 1;
+            transaksi.forEach((tx, idx) => {
+                if (tx.sumber === "BOS") {
+                    const rowNum = ws2Data.length + 1;
+                    const lastBOSRow = rowNum - 1;
+                    const isFirstBOS = counterBOSExcel === 1;
+                    const formulaSaldo = isFirstBOS 
+                        ? `=H${rowNum}-I${rowNum}` 
+                        : `=J${lastBOSRow}+H${rowNum}-I${rowNum}`;
+
+                    ws2Data.push([
+                        counterBOSExcel,
+                        tx.tanggal,
+                        tx.rkam,
+                        tx.bukti,
+                        tx.uraian,
+                        tx.sumber,
+                        tx.jenis,
+                        tx.debet > 0 ? tx.debet : 0,
+                        tx.kredit > 0 ? tx.kredit : 0,
+                        { f: formulaSaldo }
+                    ]);
+                    counterBOSExcel++;
+                }
+            });
+
+            const ws2 = XLSX.utils.aoa_to_sheet(ws2Data);
+            ws2['!cols'] = [
+                { wch: 6 },  // No
+                { wch: 14 }, // Tanggal
+                { wch: 12 }, // Kode RKAM
+                { wch: 18 }, // No. Bukti
+                { wch: 35 }, // Uraian Transaksi
+                { wch: 14 }, // Sumber Dana
+                { wch: 14 }, // Jenis
+                { wch: 18 }, // Penerimaan
+                { wch: 18 }, // Pengeluaran
+                { wch: 22 }  // Saldo Kas BOS
+            ];
+
+            XLSX.utils.book_append_sheet(wb, ws1, "BKU_Madrasah");
+            XLSX.utils.book_append_sheet(wb, ws2, "Buku_Kas_BOS");
+
+            const namaFile = `BKU_Madrasah_Terintegrasi_BOS_${madrasahNama.replace(/\s+/g, '_')}.xlsx`;
+            XLSX.writeFile(wb, namaFile);
+            showNotification("Laporan Excel (.xlsx) siap dibuka di komputer Anda!");
+        };
+    </script>
+</body>
+</html>
+```eof
